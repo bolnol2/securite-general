@@ -847,7 +847,7 @@ const fmtN=v=>n(v).toLocaleString('fr-FR',{minimumFractionDigits:db.set.cur=='TN
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cl=id=>db.clients.find(c=>c.id==id);
 const pr=id=>db.products.find(p=>p.id==id);
-function nd(t){return{type:t||'facture',client:'',lines:[],discount:'',paid:''}}
+function nd(t){return{type:t||'facture',client:'',lines:[],discount:'',paid:'',cx:[]}}
 const drafts={facture:nd('facture'),devis:nd('devis')};
 try{const o=JSON.parse(localStorage.getItem('sg-drafts')||'null');if(o)['facture','devis'].forEach(t=>{if(o[t]&&Array.isArray(o[t].lines))Object.assign(drafts[t],o[t])})}catch(e){}
 function keepDrafts(){try{localStorage.setItem('sg-drafts',JSON.stringify(drafts))}catch(e){}}
@@ -879,7 +879,9 @@ function mk(t,dr,src,paid){
  const tot=calc(d).total;
  d.paid=t=='facture'?(paid===''||paid==null?tot:Math.min(n(paid),tot)):0;
  if(t=='facture'){stock(d,-1);awardPts(d)}
- db.docs.push(d);save();return d
+ db.docs.push(d);
+ (dr.cx||[]).forEach(x=>{if(n(x.amount)>0)db.charges.push({id:uid(),doc:d.id,date:todayS(),cat:x.cat,label:x.label||'',amount:n(x.amount)})});
+ save();return d
 }
 let q='',cat='',showHeld=0,showCl=0,lastSaleId=null;
 function cart0(){return{lines:[],client:'',received:'',discount:''}}
@@ -1002,8 +1004,15 @@ function vForm0(){
  ${c.disc?`<div class="tot"><span>Remise</span><span>- ${fmt(c.disc)}</span></div>`:''}
  ${showT(draft)?`<div class="tot"><span>Total HT</span><span>${fmt(c.base)}</span></div><div class="tot"><span>${tvaLbl(draft)}</span><span>${fmt(c.tva)}</span></div>`:''}
  <div class="tot big"><span>${showT(draft)?'Total TTC':'Total'}</span><span>${fmt(c.total)}</span></div>
- <div class="tot mut"><span>Bénéfice prévu</span><span class="${c.profit<0?'bad':'ok'}">${fmt(c.profit)}</span></div>
+ <div class="tot mut"><span>Bénéfice prévu (avant charges)</span><span class="${c.profit<0?'bad':'ok'}">${fmt(c.profit)}</span></div>
+ ${(draft.cx||[]).length?`<div class="tot mut"><span>− Charges prévues</span><span>${fmt((draft.cx||[]).reduce((t,x)=>t+n(x.amount),0))}</span></div><div class="tot"><span>Bénéfice net prévu</span><span class="${c.profit-(draft.cx||[]).reduce((t,x)=>t+n(x.amount),0)<0?'bad':'ok'}"><b>${fmt(c.profit-(draft.cx||[]).reduce((t,x)=>t+n(x.amount),0))}</b></span></div>`:''}
  ${c.comm?`<div class="tot mut"><span>Commission client</span><span>${fmt(c.comm)}</span></div>`:''}
+ <h2 style="margin-top:.8rem">Charges du chantier (pour un bénéfice net exact)</h2>
+ ${(draft.cx||[]).map((x,i)=>`<div class="tot mut" style="align-items:center"><span>${esc(x.cat)}${x.label?' · '+esc(x.label):''}</span><span>${fmt(x.amount)} <button class="ib dl" style="min-width:28px;height:28px" title="Retirer" onclick="draft.cx.splice(${i},1);render()">✕</button></span></div>`).join('')}
+ <div class="row"><label>Type<select id="dx_c"><option>Carburant</option><option>Main-d’œuvre</option><option>Repas</option><option>Matériel divers</option><option>Autre</option></select></label><label>Montant<input id="dx_a" type="number" inputmode="decimal" step="0.001"></label></div>
+ <div class="row"><label>Employé (facultatif)<select id="dx_e"><option value="">—</option>${db.emps.filter(e=>e.type).map(e=>`<option value="${esc(e.name)}">${esc(e.name)}</option>`).join('')}</select></label><label>Détail<input id="dx_l"></label></div>
+ <button class="btn alt" onclick="dxAdd()">Ajouter la charge</button>
+ <p class="mut" style="margin:.3rem 0 .8rem">Ces charges sont enregistrées avec ${draft.type=='facture'?'la facture':'le devis'} et déduites du bénéfice net. Pour un devis, elles ne comptent dans le bénéfice global qu’après sa conversion en facture.</p>
  <div class="row"><label>${draft.type=='facture'?'Date de la facture':'Date du devis'}<input type="date" value="${draft.dt||todayS()}" onchange="draft.dt=this.value;render()"></label><label>${draft.type=='facture'?'Échéance':'Valide jusqu’au'}<input type="date" value="${draft.du||dueOf(draft.dt||todayS())}" onchange="draft.du=this.value;render()"></label></div>
  <label>Informations en bas du document<textarea rows="3" placeholder="Ex. : validité de l’offre, conditions de paiement, garantie…" onchange="draft.foot=this.value">${esc(draft.foot)}</textarea></label>
  <div class="row"><button class="btn alt big" onclick="pvOpen()">Aperçu (PDF / image)</button><button class="btn big" onclick="saveDoc()">${f?'Enregistrer la facture':'Enregistrer le devis'}</button></div>
@@ -1015,6 +1024,10 @@ function addL(){
  if(ex)ex.qty=n(ex.qty)+q;else draft.lines.push({pid:p.id,name:p.name,ref:p.ref||'',qty:q,price:p.sell,buy:p.buy});
  draft.force=0;render()
 }
+function dxAdd(){
+ const a=n($('dx_a').value);if(!(a>0))return toast('Saisissez le montant de la charge');
+ const e=$('dx_e').value,l=$('dx_l').value.trim();
+ (draft.cx=draft.cx||[]).push({id:uid(),cat:$('dx_c').value,label:[e,l].filter(Boolean).join(' · '),amount:a});render()}
 function saveDoc(){
  const t=draft.type;
  if(!draft.lines.length)return toast('Ajoutez au moins un article');
@@ -1452,7 +1465,7 @@ function cwAdd(doc){if(pushW({emp:$('w_e').value,mode:$('w_m').value,qty:$('w_q'
 function ckAdd(doc){if(pushC($('k_e').value,$('k_j').value,doc))render()}
 function cxAdd(doc){const a=n($('x_a').value);if(!(a>0))return toast('Saisissez le montant');db.charges.push({id:uid(),doc,date:todayS(),cat:$('x_c').value,label:$('x_l').value.trim(),amount:a});save();render()}
 function delX(id){if(armed!=id){armed=id;return toast('Touchez ✕ une 2e fois pour supprimer')}armed=null;db.charges=db.charges.filter(x=>x.id!=id);save();render()}
-function netCard(){const pr=db.docs.filter(d=>d.type=='facture').reduce((t,d)=>t+calc(d).profit,0),S=a=>a.reduce((t,w)=>t+n(w.amount),0),wag=S(db.work.filter(w=>w.kind!='comm')),com=S(db.work.filter(w=>w.kind=='comm')),cha=S(db.charges);
+function netCard(){const pr=db.docs.filter(d=>d.type=='facture').reduce((t,d)=>t+calc(d).profit,0),S=a=>a.reduce((t,w)=>t+n(w.amount),0),wag=S(db.work.filter(w=>w.kind!='comm')),com=S(db.work.filter(w=>w.kind=='comm')),cha=S(db.charges.filter(x=>{const q=db.docs.find(d=>d.id==x.doc);return !(q&&q.type=='devis')}));
  return `<section class="card"><h2>Bénéfice net global</h2><div class="tot"><span>Bénéfice des factures</span><span>${fmt(pr)}</span></div><div class="tot"><span>− Main-d’œuvre</span><span>${fmt(wag)}</span></div><div class="tot"><span>− Commissions employés</span><span>${fmt(com)}</span></div><div class="tot"><span>− Charges de chantier</span><span>${fmt(cha)}</span></div><div class="tot big"><span>Bénéfice net</span><span>${fmt(pr-wag-com-cha)}</span></div><p class="mut">Inclut tous les pointages, même ceux qui ne sont pas liés à une facture.</p></section>`}
 
 function crSheet(x){
@@ -1664,11 +1677,13 @@ function conv(id){
  }
  db.seq.facture=(db.seq.facture||0)+1;
  const d=Object.assign(JSON.parse(JSON.stringify(q)),{id:uid(),type:'facture',no:'F-'+String(db.seq.facture).padStart(4,'0'),date:new Date().toISOString(),due:null,conv:undefined});
- d.paid=calc(d).total;stock(d,-1);d.emp=ME?ME.name:'';awardPts(d);q.conv=d.no;db.docs.push(d);save();view=d.id;toast('Créé : '+d.no);render()
+ d.paid=calc(d).total;stock(d,-1);d.emp=ME?ME.name:'';awardPts(d);q.conv=d.no;db.docs.push(d);
+ db.charges.filter(x=>x.doc==q.id).forEach(x=>db.charges.push(Object.assign({},x,{id:uid(),doc:d.id})));
+ save();view=d.id;toast('Créé : '+d.no);render()
 }
 function delD(id){
  if(armed!=id){armed=id;return render()}
- armed=null;const d=db.docs.find(x=>x.id==id);if(d.type=='facture'){stock(d,1);unPts(d)}
+ armed=null;const d=db.docs.find(x=>x.id==id);if(d.type=='facture'){stock(d,1);unPts(d)}else db.charges=db.charges.filter(x=>x.doc!=id);
  db.docs=db.docs.filter(x=>x.id!=id);view=null;save();render()
 }
 
@@ -1756,44 +1771,160 @@ let REV=0,LS={},pushing=false,pt=null;
 function setSyn(s){const e=$('syn');if(!e)return;e.dataset.s=s;if(typeof updFt=='function')updFt(s);e.textContent=({ok:'☁ synchronisé',busy:'☁ envoi…',err:'⚠ hors connexion',local:'Local'})[s]||''}
 const isEdit=()=>{const a=document.activeElement;return a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)};
 async function api(u,b,m){return localApi(u,b,m)}
-const LOCAL=true;
+const SB_URL='https://uhocgobhhstctpzgnkxi.supabase.co',SB_KEY='sb_publishable_DWUx_90-8OCF7DQlTRDbHg_SacE3RAc';
 const LK=['products','clients','docs','held','suppliers','led','emps','work','charges','set','seq'];
-let LD=null;
+let LD=null,OB=new Map(),META={},LOG=[],LREV=1,SES=null,pulling=false,flushing=false,lastErr='',firstDone=false,refreshing=null,fto=null;
+const keyOf=(c,id)=>c+'|'+id;
+/* ---- stockage local (IndexedDB) ---- */
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('sg-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGetAll(){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('kv','readonly'),st=tx.objectStore('kv'),out={},q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(c){out[c.key]=c.value;c.continue()}};tx.oncomplete=()=>res(out);tx.onerror=()=>rej(tx.error)})}
+async function kvPut(o){const snap={};Object.keys(o).forEach(k=>snap[k]=JSON.parse(JSON.stringify(o[k])));const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('kv','readwrite'),st=tx.objectStore('kv');Object.keys(snap).forEach(k=>st.put(snap[k],k));tx.oncomplete=res;tx.onerror=tx.onabort=()=>rej(tx.error||new Error('IDB'))})}
+async function kvClear(){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('kv','readwrite');tx.objectStore('kv').clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 async function ldLoad(){
- LD={};let ok=false;
- try{const d=await idb();await new Promise((res,rej)=>{const tx=d.transaction('kv','readonly'),st=tx.objectStore('kv');LK.forEach(k=>{const q=st.get(k);q.onsuccess=()=>{if(q.result!=null)LD[k]=q.result}});tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});ok=true}catch(e){}
- if(!ok){LK.forEach(k=>{try{const v=JSON.parse(localStorage.getItem('sg-'+k)||'null');if(v!=null)LD[k]=v}catch(_){}})}
- LK.forEach(k=>{if(LD[k]==null)LD[k]=(k=='set'||k=='seq')?{}:[]});
- try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-}
-async function ldSave(keys){
- const snap={};keys.forEach(k=>snap[k]=JSON.parse(JSON.stringify(LD[k])));
- try{const d=await idb();await new Promise((res,rej)=>{const tx=d.transaction('kv','readwrite'),st=tx.objectStore('kv');keys.forEach(k=>st.put(snap[k],k));tx.oncomplete=res;tx.onerror=tx.onabort=()=>rej(tx.error||new Error('IDB'))})}
- catch(e){keys.forEach(k=>localStorage.setItem('sg-'+k,JSON.stringify(snap[k])))}
-}
+ let all={};try{all=await kvGetAll()}catch(e){lastErr='Stockage local indisponible'}
+ LD={};LK.forEach(k=>{LD[k]=all[k]!=null?all[k]:((k=='set'||k=='seq')?{}:[])});
+ META=all.meta||{};OB=new Map();(all.outbox||[]).forEach(c=>OB.set(keyOf(c.c,c.id),c));
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
+async function obSave(){try{await kvPut({outbox:[...OB.values()]})}catch(e){lastErr=String(e.message||e)}}
+/* ---- session ---- */
+function sesLoad(){try{SES=JSON.parse(localStorage.getItem('sg-sess')||'null')}catch(e){SES=null}}
+function sesSave(){if(SES)localStorage.setItem('sg-sess',JSON.stringify(SES));else localStorage.removeItem('sg-sess')}
+async function sbAuth(grant,body){
+ const r=await fetch(SB_URL+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok){const e=new Error(j.error_description||j.msg||j.message||j.error||('Erreur '+r.status));e.status=r.status;throw e}
+ return j}
+function sesFrom(j,old){return{at:j.access_token,rt:j.refresh_token,exp:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),uid:(j.user&&j.user.id)||(old&&old.uid),email:(j.user&&j.user.email)||(old&&old.email)||''}}
+async function sbLogin(email,pw){const j=await sbAuth('password',{email,password:pw});SES=sesFrom(j);sesSave()}
+function sbRefresh(){
+ if(refreshing)return refreshing;
+ refreshing=(async()=>{
+  try{const j=await sbAuth('refresh_token',{refresh_token:SES.rt});SES=sesFrom(j,SES);sesSave()}
+  catch(e){if(e.status==400||e.status==401||e.status==403){SES=null;sesSave();sgShowLogin()}throw e}
+  finally{refreshing=null}})();
+ return refreshing}
+async function sbToken(){
+ if(!SES)throw new Error('Non connecté');
+ if(SES.exp-Math.floor(Date.now()/1000)<90&&navigator.onLine){try{await sbRefresh()}catch(e){if(!SES)throw e}}
+ return SES.at}
+async function sbFetch(path,opt,retry){
+ const tok=await sbToken();opt=opt||{};
+ const r=await fetch(SB_URL+path,{method:opt.method||'GET',body:opt.body,headers:Object.assign({apikey:SB_KEY,Authorization:'Bearer '+tok,'Content-Type':'application/json'},opt.headers||{})});
+ if(r.status==401&&retry!==false){await sbRefresh();return sbFetch(path,opt,false)}
+ return r}
+/* ---- écran de connexion ---- */
+function sgShowLogin(done){
+ if(document.getElementById('sglogin'))return;
+ const d=document.createElement('div');d.id='sglogin';
+ d.style.cssText='position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#083476,#0a58cf);font-family:Montserrat,Segoe UI,Arial,sans-serif';
+ d.innerHTML=`<div style="background:#fff;border-radius:18px;padding:26px 24px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center"><img src="${LOGO}" alt="" style="height:90px;mix-blend-mode:multiply"><h2 style="margin:6px 0 2px;color:#0a2d7a;font-size:20px">Gestion Sécurité Général</h2><p style="margin:0 0 14px;color:#51607a;font-size:13px">Connectez-vous pour accéder à vos données</p><input id="sgl_e" type="email" autocomplete="username" placeholder="E-mail" style="width:100%;margin-bottom:8px"><input id="sgl_p" type="password" autocomplete="current-password" placeholder="Mot de passe" style="width:100%;margin-bottom:10px"><div id="sgl_m" style="color:#c9363e;font-size:13px;min-height:18px;margin-bottom:6px"></div><button id="sgl_b" class="btn big" style="width:100%">Se connecter</button></div>`;
+ document.body.appendChild(d);
+ const go=async()=>{
+  const m=document.getElementById('sgl_m'),b=document.getElementById('sgl_b');m.textContent='';b.disabled=true;b.textContent='Connexion…';
+  try{await sbLogin(document.getElementById('sgl_e').value.trim(),document.getElementById('sgl_p').value);d.remove();if(done)done();else sgKick()}
+  catch(e){m.textContent=/Invalid login|invalid_grant|credentials/i.test(e.message)?'E-mail ou mot de passe incorrect.':(navigator.onLine?e.message:'Pas de connexion Internet : la première connexion nécessite Internet.');b.disabled=false;b.textContent='Se connecter'}};
+ document.getElementById('sgl_b').onclick=go;
+ d.addEventListener('keydown',e=>{if(e.key=='Enter')go()});
+ setTimeout(()=>{const x=document.getElementById('sgl_e');if(x)x.focus()},50)}
+function sgGate(){sesLoad();return new Promise(res=>{if(SES){res();return}sgShowLogin(res)})}
+/* ---- lecture des changements distants ---- */
+async function remotePull(seen){
+ if(!SES||pulling||!navigator.onLine)return 0;
+ pulling=true;let n=0;
+ try{
+  let since=META.lastrev||0;
+  for(;;){
+   const r=await sbFetch('/rest/v1/sg_data?select=coll,id,data,rev,deleted&rev=gt.'+since+'&order=rev.asc&limit=1000');
+   if(!r.ok)throw new Error('Lecture '+r.status+' '+(await r.text()).slice(0,160));
+   const rows=await r.json(),M={},touched=new Set();
+   const mp=c=>M[c]||(M[c]=new Map(LD[c].map(y=>[String(y.id),y])));
+   rows.forEach(row=>{
+    if(row.rev>since)since=row.rev;
+    const c=row.coll,id=String(row.id);if(!LK.includes(c))return;if(seen)seen.add(keyOf(c,(c=='set'||c=='seq')?'main':id));if(OB.has(keyOf(c,id)))return;
+    if(c=='set'||c=='seq'){if(row.deleted||!row.data)return;if(JSON.stringify(LD[c])===JSON.stringify(row.data))return;LD[c]=row.data;touched.add(c);LOG.push({rev:++LREV,ch:{c,id:'main',data:row.data}});n++;return}
+    const m=mp(c),cur=m.get(id);
+    if(row.deleted){if(cur){m.delete(id);touched.add(c);LOG.push({rev:++LREV,ch:{c,id,data:null}});n++}return}
+    if(cur&&JSON.stringify(cur)===JSON.stringify(row.data))return;
+    m.set(id,row.data);touched.add(c);LOG.push({rev:++LREV,ch:{c,id,data:row.data}});n++});
+   Object.keys(M).forEach(c=>{if(touched.has(c))LD[c]=[...M[c].values()]});
+   META.lastrev=since;const o={meta:META};touched.forEach(c=>o[c]=LD[c]);await kvPut(o);
+   if(rows.length<1000)break}
+  lastErr='';
+ }catch(e){lastErr=String(e.message||e);throw e}
+ finally{pulling=false}
+ return n}
+/* ---- envoi des modifications locales ---- */
+async function sgFlush(){
+ if(!SES||flushing||!OB.size||!navigator.onLine)return;
+ flushing=true;setSyn('busy');
+ try{
+  while(OB.size){
+   const batch=[...OB.entries()].slice(0,100);
+   const body=batch.map(([k,c])=>({shop:SES.uid,coll:c.c,id:String(c.id),data:c.data===null?null:c.data,deleted:c.data===null}));
+   const r=await sbFetch('/rest/v1/sg_data?on_conflict=shop,coll,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
+   if(!r.ok)throw new Error('Envoi '+r.status+' '+(await r.text()).slice(0,160));
+   batch.forEach(([k,c])=>{if(OB.get(k)===c)OB.delete(k)});await obSave()}
+  lastErr='';
+ }catch(e){lastErr=String(e.message||e)}
+ finally{flushing=false;setSyn(sgStat())}}
+function sgStat(){return OB.size?((navigator.onLine&&!lastErr)?'busy':'err'):(lastErr?'err':'ok')}
+function sgFlushSoon(){clearTimeout(fto);fto=setTimeout(()=>{sgFlush()},400)}
+async function sgCycle(){try{await sgFlush();const n=await remotePull();if(n&&typeof applyRemote=='function')await applyRemote()}catch(e){}setSyn(sgStat())}
+function sgKick(){sgCycle()}
+async function sgSync(){
+ if(!SES)return sgShowLogin();
+ if(!navigator.onLine)return toast('Hors ligne : les modifications seront envoyées au retour d’Internet');
+ toast('Synchronisation…');await sgCycle();
+ toast(lastErr?'Échec : '+lastErr.slice(0,120):'Synchronisé ✓')}
+async function sgFirstSync(){
+ if(firstDone)return;firstDone=true;
+ if(META.uid&&SES&&META.uid!==SES.uid){try{await kvClear()}catch(e){}LK.forEach(k=>{LD[k]=(k=='set'||k=='seq')?{}:[]});OB=new Map();META={}}
+ if(SES)META.uid=SES.uid;
+ if(navigator.onLine){
+  while(pulling)await new Promise(r=>setTimeout(r,100));
+  if(!META.uploaded){
+   /* première connexion de cet appareil : le serveur garde la priorité, seules les données locales absentes du serveur sont envoyées */
+   const seen=new Set();let ok=false;
+   try{await remotePull(seen);ok=true}catch(e){}
+   if(ok){
+    LK.forEach(k=>{if(k=='set'||k=='seq'){if(!seen.has(keyOf(k,'main'))&&Object.keys(LD[k]).length)OB.set(keyOf(k,'main'),{c:k,id:'main',data:LD[k]})}else LD[k].forEach(x=>{if(!seen.has(keyOf(k,String(x.id))))OB.set(keyOf(k,x.id),{c:k,id:String(x.id),data:x})})});
+    META.uploaded=true;try{await kvPut({meta:META})}catch(e){}await obSave()}
+  }else{try{await Promise.race([remotePull(),new Promise(r=>setTimeout(r,12000))])}catch(e){}}
+ }
+ sgFlushSoon()}
+async function sgBye(){
+ if(OB.size)return toast('Des modifications ne sont pas encore envoyées : attendez la synchronisation.');
+ const m=modal('<h2>Se déconnecter ?</h2><p class="mut">Les données de cet appareil seront effacées. Elles restent enregistrées en ligne et reviennent à la prochaine connexion.</p><div class="row"><button class="btn alt" onclick="this.closest(\'.abt\').remove()">Annuler</button><button class="btn del" id="sgbye">Se déconnecter</button></div>');
+ m.querySelector('#sgbye').onclick=async()=>{try{await kvClear()}catch(e){}SES=null;sesSave();location.reload()}}
+/* ---- « serveur » local utilisé par le programme ---- */
 async function localApi(u,b,m){
  if(!LD)await ldLoad();
  const p=u.split('?')[0];
- if(p=='/api/me')return{id:1,name:'Administrateur',email:'',role:'gerant',owner:true,permissions:['devis','facture','clients','articles','caisse','fournisseurs','credit','rapports','employes','entreprise']};
+ if(p=='/api/me')return{id:1,name:'Administrateur',email:(SES&&SES.email)||'',role:'gerant',owner:true,permissions:['devis','facture','clients','articles','caisse','fournisseurs','credit','rapports','employes','entreprise']};
  if(p=='/api/changes'){
   const since=+((u.split('since=')[1])||0);
-  if(since>0)return{rev:1,changes:[]};
-  const ch=[];COLL.forEach(c=>LD[c].forEach(x=>ch.push({c,id:x.id,data:JSON.parse(JSON.stringify(x))})));
-  OBJ.forEach(c=>ch.push({c,id:'main',data:JSON.parse(JSON.stringify(LD[c]))}));
-  return{rev:1,changes:ch}}
+  if(since<=0){await sgFirstSync();const ch=[];COLL.forEach(c=>LD[c].forEach(x=>ch.push({c,id:x.id,data:JSON.parse(JSON.stringify(x))})));OBJ.forEach(c=>ch.push({c,id:'main',data:JSON.parse(JSON.stringify(LD[c]))}));return{rev:LREV,changes:ch}}
+  return{rev:LREV,changes:LOG.filter(x=>x.rev>since).map(x=>JSON.parse(JSON.stringify(x.ch)))}}
  if(p=='/api/push'){
   const keys=new Set(),idx={};
-  (b.changes||[]).forEach(x=>{keys.add(x.c);
-   if(OBJ.includes(x.c)){LD[x.c]=x.data||{};return}
-   const A=LD[x.c];if(!idx[x.c]){idx[x.c]=new Map();A.forEach((y,i)=>idx[x.c].set(y.id,y))}
-   const M=idx[x.c];
-   if(x.data===null){M.delete(x.id)}else{M.set(x.id,JSON.parse(JSON.stringify(x.data)))}});
+  (b.changes||[]).forEach(x=>{
+   keys.add(x.c);
+   const data=x.data===null?null:JSON.parse(JSON.stringify(x.data));
+   OB.set(keyOf(x.c,x.id),{c:x.c,id:String(x.id),data});
+   if(OBJ.includes(x.c)){LD[x.c]=data||{};return}
+   if(!idx[x.c])idx[x.c]=new Map(LD[x.c].map(y=>[String(y.id),y]));
+   if(data===null)idx[x.c].delete(String(x.id));else idx[x.c].set(String(x.id),data)});
   Object.keys(idx).forEach(c=>{LD[c]=[...idx[c].values()]});
-  await ldSave([...keys]);return{rev:1,rejected:[]}}
+  const o={};keys.forEach(k=>o[k]=LD[k]);
+  try{await kvPut(o)}catch(e){lastErr=String(e.message||e)}
+  await obSave();sgFlushSoon();
+  return{rev:LREV,rejected:[]}}
  if(p=='/api/logout')return{ok:true};
- throw new Error('Non disponible hors serveur');
+ throw new Error('Non disponible');
 }
+window.addEventListener('online',()=>sgKick());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')sgKick()});
+setInterval(()=>{if(SES&&document.visibilityState=='visible')sgKick()},10000);
 async function saveFile(name,buf){
  try{
   const blob=buf instanceof Blob?buf:new Blob([buf]);
@@ -1823,7 +1954,7 @@ function sync(now){if(!ready)return;clearTimeout(pt);pt=setTimeout(flush,now?0:5
 async function flush(){if(pushing){sync();return}const ch=diff();if(!ch.length)return;pushing=true;setSyn('busy');
  try{const r=await api('/api/push',{changes:ch.map(x=>({c:x.c,id:x.id,data:x.data}))});
   ch.forEach(x=>{if(x.data===null)delete LS[x.c][x.id];else if(OBJ.includes(x.c))LS[x.c]=x.s;else LS[x.c][x.id]=x.s});
-  setSyn('ok');if(r.rejected&&r.rejected.length){toast('Modification refusée par le serveur');await pull(true)}
+  setSyn(sgStat());if(r.rejected&&r.rejected.length){toast('Modification refusée par le serveur');await pull(true)}
  }catch(e){setSyn('err');if(e.message!='401')toast('Synchronisation impossible')}
  pushing=false}
 function apply(r,full){if(full)COLL.forEach(c=>db[c]=[]);let ch=false;
@@ -1879,7 +2010,7 @@ const SBM=[
  {k:'stk',l:'Stock',i:'layers',t:'stk'},
  {k:'dep',l:'Dépenses',i:'wallet',t:'dep'},
  {k:'rep',l:'Rapports',i:'chart',t:'rep'},
- {k:'par',l:'Paramètres',i:'gear',t:'ent',s:[['Entreprise','ent'],['Employés','emp'],['Exporter une sauvegarde','@bkexp'],['Restaurer une sauvegarde','@bkimp']]}
+ {k:'par',l:'Paramètres',i:'gear',t:'ent',s:[['Entreprise','ent'],['Employés','emp'],['Synchroniser maintenant','@sync'],['Exporter une sauvegarde','@bkexp'],['Restaurer une sauvegarde','@bkimp'],['Se déconnecter','@bye']]}
 ];
 let sbOpen={};
 function subsOf(m){return(m.s||[]).filter(s=>s[1][0]=='@'?(s[1]!='@admin'||(ME&&ME.owner)):can(s[1]))}
@@ -1891,7 +2022,7 @@ function subOn(s){
  if(s[1]=='cred')return cr==s[2];
  return true}
 function sbOn(m){return m.s?subsOf(m).some(subOn):tab==m.t}
-function sbGo(t,a){if(t=='@bkexp'){drOpen=0;render();bkExport();return}if(t=='@bkimp'){drOpen=0;render();bkPick();return}
+function sbGo(t,a){if(t=='@sync'){drOpen=0;render();sgSync();return}if(t=='@bye'){drOpen=0;render();sgBye();return}if(t=='@bkexp'){drOpen=0;render();bkExport();return}if(t=='@bkimp'){drOpen=0;render();bkPick();return}
  if(t=='@account'){location.href='/account';return}
  if(t=='@admin'){location.href='/admin/users';return}
  if(t=='@sync'){doSync();return}
@@ -1920,13 +2051,13 @@ function tbHtml(){
  return `<div class="tb-brand" onclick="go('home')"><img src="${esc(db.set.logo||LOGO)}" alt=""><div><b><i>${esc(a)}</i>${b?' <i class="r">'+esc(b)+'</i>':''}</b><small>CCTV - Alarmes - Solutions de Sécurité</small></div></div>
  <div class="tb-slo">Votre Partenaire de Confiance</div>
  <div class="tb-r"><div class="tb-u" onclick="this.classList.toggle('o')">${ico('user',20)}<span>${ME.owner?'Administrateur':esc(ME.name)}</span>${ico('down',14)}
-  <div class="tb-m" onclick="event.stopPropagation()"><div class="nm">${esc(ME.name)}<small>${esc(ME.email||'')}</small></div><button onclick="bkExport()">Exporter une sauvegarde</button><button onclick="bkPick()">Restaurer une sauvegarde</button></div></div>
+  <div class="tb-m" onclick="event.stopPropagation()"><div class="nm">${esc(ME.name)}<small>${esc(ME.email||'')}</small></div><button onclick="sgSync()">Synchroniser maintenant</button><button onclick="bkExport()">Exporter une sauvegarde</button><button onclick="bkPick()">Restaurer une sauvegarde</button><button onclick="sgBye()">Se déconnecter</button></div></div>
   <div>${ico('cal',20)}<span id="tbd"></span></div><div>${ico('clock',20)}<span id="tbh"></span></div></div>`}
 function tick(){const d=new Date(),a=document.getElementById('tbd'),b=document.getElementById('tbh');
  if(a)a.textContent=d.toLocaleDateString('fr-FR');
  if(b)b.textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
 function ftDb(s){
- const m={ok:['','Données enregistrées sur cet appareil'],busy:['','Synchronisation en cours…'],err:['bad','Erreur d’enregistrement'],local:['','Mode local']}[s]||['','Base de données connectée'];
+ const m={ok:['','Synchronisé en ligne'],busy:['','Synchronisation en cours…'],err:['bad','Hors ligne : modifications en attente'],local:['','Mode local']}[s]||['','Base de données connectée'];
  return `<span class="ft-db ${m[0]}">${ico('check',22,3)}${m[1]}</span>`}
 function ftHtml(){
  const s=db.set,sh=s.shop||'Sécurité Général',addr=s.addr?String(s.addr).replace(/\s*[\r\n]+\s*/g,', '):'Sfax / Chebba',tel=s.tel||'26088135 / 58654026',em=s.email||'securitegeneral25@gmail.com',st=(document.getElementById('syn')||{dataset:{}}).dataset.s||'ok';
@@ -2028,12 +2159,12 @@ async function quitDo(){
  catch(e){logout()}}
 
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
-async function startApp(){$('app').textContent='Chargement…';
+async function startApp(){await sgGate();$('app').textContent='Chargement…';
  try{ME=await api('/api/me')}catch(e){return}
  COLL.forEach(c=>LS[c]={});OBJ.forEach(c=>LS[c]='');
  try{await pull(true)}catch(e){setSyn('err');toast('Connexion au serveur impossible');return}
  norm();rdb=true;ready=true;setSyn('ok');idleArm();render();
- setInterval(()=>{if(!pushing&&document.visibilityState=='visible')pull().then(()=>setSyn('ok')).catch(e=>{if(e.message!='401')setSyn('err')})},5000)}
+ setInterval(()=>{if(!pushing&&document.visibilityState=='visible')pull().then(()=>setSyn(sgStat())).catch(e=>{setSyn('err')})},5000)}
 startApp();
 
 render();
