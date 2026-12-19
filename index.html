@@ -1029,7 +1029,7 @@ function vForm0(){
  <div class="row"><label>Type<select id="dx_c"><option>Carburant</option><option>Main-d’œuvre</option><option>Repas</option><option>Matériel divers</option><option>Autre</option></select></label><label>Montant<input id="dx_a" type="number" inputmode="decimal" step="0.001"></label></div>
  <div class="row"><label>Employé (facultatif)<select id="dx_e"><option value="">—</option>${db.emps.filter(e=>e.type).map(e=>`<option value="${esc(e.name)}">${esc(e.name)}</option>`).join('')}</select></label><label>Détail<input id="dx_l"></label></div>
  <button class="btn alt" onclick="dxAdd()">Ajouter la charge</button>
- <p class="mut" style="margin:.3rem 0 .8rem">Ces charges sont enregistrées avec ${draft.type=='facture'?'la facture':'le devis'} et déduites du bénéfice net. Pour un devis, elles ne comptent dans le bénéfice global qu’après sa conversion en facture.</p>
+ <p class="mut" style="margin:.3rem 0 .4rem">Attention : si vous pointez déjà cet employé dans Employés › Pointage (ou « Ajouter un employé au chantier »), ne comptez pas son salaire ici : il serait compté deux fois.</p><p class="mut" style="margin:.3rem 0 .8rem">Ces charges sont enregistrées avec ${draft.type=='facture'?'la facture':'le devis'} et déduites du bénéfice net. Pour un devis, elles ne comptent dans le bénéfice global qu’après sa conversion en facture.</p>
  <div class="row"><label>${draft.type=='facture'?'Date de la facture':'Date du devis'}<input type="date" value="${draft.dt||todayS()}" onchange="draft.dt=this.value;render()"></label><label>${draft.type=='facture'?'Échéance':'Valide jusqu’au'}<input type="date" value="${draft.du||dueOf(draft.dt||todayS())}" onchange="draft.du=this.value;render()"></label></div>
  <label>Informations en bas du document<textarea rows="3" placeholder="Ex. : validité de l’offre, conditions de paiement, garantie…" onchange="draft.foot=this.value">${esc(draft.foot)}</textarea></label>
  <div class="row"><button class="btn alt big" onclick="pvOpen()">Aperçu (PDF / image)</button><button class="btn big" onclick="saveDoc()">${f?'Enregistrer la facture':'Enregistrer le devis'}</button></div>
@@ -1482,16 +1482,24 @@ function cwAdd(doc){if(pushW({emp:$('w_e').value,mode:$('w_m').value,qty:$('w_q'
 function ckAdd(doc){if(pushC($('k_e').value,$('k_j').value,doc))render()}
 function cxAdd(doc){const a=n($('x_a').value);if(!(a>0))return toast('Saisissez le montant');db.charges.push({id:uid(),doc,date:todayS(),cat:$('x_c').value,label:$('x_l').value.trim(),amount:a});save();render()}
 function delX(id){if(armed!=id){armed=id;return toast('Touchez ✕ une 2e fois pour supprimer')}armed=null;db.charges=db.charges.filter(x=>x.id!=id);save();render()}
+let netOpen=false;
 function inD(s){return inP({date:String(s||'').slice(0,10)+'T12:00:00'})}
+function netEdit(k,id){
+ const r=(k=='c'?db.charges:db.work).find(x=>x.id==id);if(!r)return;
+ const cats=[...new Set(['Carburant','Main-d’œuvre','Repas','Matériel divers','Autre',r.cat].filter(Boolean))];
+ const m=modal(`<h2>Modifier la ligne</h2><div class="row" style="text-align:left"><label>Date<input id="ne_d" type="date" value="${esc(String(r.date).slice(0,10))}"></label><label>Montant<input id="ne_a" type="number" inputmode="decimal" step="0.001" value="${n(r.amount)}"></label></div>${k=='c'?`<div class="row" style="text-align:left"><label>Type<select id="ne_c">${cats.map(c=>`<option ${c==r.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Détail<input id="ne_l" value="${esc(r.label||'')}"></label></div>`:`<label style="text-align:left">Note<input id="ne_l" value="${esc(r.note||'')}"></label>`}<div class="row"><button class="btn alt" onclick="this.closest('.abt').remove()">Annuler</button><button class="btn" id="ne_ok">Enregistrer</button></div>`);
+ m.querySelector('#ne_ok').onclick=()=>{const a=n($('ne_a').value);if(!(a>0))return toast('Saisissez le montant');r.date=$('ne_d').value||r.date;r.amount=a;if(k=='c'){r.cat=$('ne_c').value;r.label=$('ne_l').value.trim()}else r.note=$('ne_l').value.trim();save();m.remove();toast('Ligne modifiée');render()}}
+function netDel(k,id){if(armed!=id){armed=id;return render()}armed=null;if(k=='c')db.charges=db.charges.filter(x=>x.id!=id);else db.work=db.work.filter(x=>x.id!=id);save();render()}
 function netCard(){
  const S=a=>a.reduce((t,w)=>t+n(w.amount),0),isDv=x=>{const q=db.docs.find(d=>d.id==x.doc);return !!(q&&q.type=='devis')};
  const F=db.docs.filter(d=>d.type=='facture'&&inP(d)),W=db.work.filter(w=>inD(w.date)),C=db.charges.filter(x=>inD(x.date)&&!isDv(x));
  const pr=F.reduce((t,d)=>t+calc(d).profit,0),Wg=W.filter(w=>w.kind!='comm'),Wc=W.filter(w=>w.kind=='comm'),wag=S(Wg),com=S(Wc),cha=S(C);
- const lab=period=='day'?'aujourd’hui':period=='month'?'ce mois':'toutes les périodes',dn=id=>{const d=db.docs.find(x=>x.id==id);return d?esc(d.no):'—'},en=id=>{const e=db.emps.find(x=>x.id==id);return e?esc(e.name):'—'};
- const row=(d,a,b,c)=>`<tr><td>${esc(String(d).slice(0,10))}</td><td>${a}</td><td>${b}</td><td class="r">${fmt(c)}</td></tr>`;
- const det=[...C.map(x=>row(x.date,'Charge · '+esc(x.cat||''),esc(x.label||'')+' · '+dn(x.doc),x.amount)),...Wg.map(w=>row(w.date,'Main-d’œuvre',en(w.emp)+' · '+dn(w.doc),w.amount)),...Wc.map(w=>row(w.date,'Commission',en(w.emp)+' · '+dn(w.doc),w.amount))];
+ const lab=period=='day'?'aujourd’hui':period=='month'?'ce mois':'toutes les périodes',dn=id=>{const d=db.docs.find(x=>x.id==id);return d?esc(d.no):'—'},en=id=>{const e=db.emps.find(x=>x.id==id);return e?esc(e.name):'<i>employé introuvable</i>'};
+ const dk=new Set(Wg.map(w=>String(w.date).slice(0,10)+'|'+n(w.amount))),dup=(x,isC)=>isC?(x.cat=='Main-d’œuvre'&&dk.has(String(x.date).slice(0,10)+'|'+n(x.amount))):C.some(c=>c.cat=='Main-d’œuvre'&&String(c.date).slice(0,10)==String(x.date).slice(0,10)&&n(c.amount)==n(x.amount));
+ const row=(d,a,b,c,k,id,fl)=>`<tr><td>${esc(String(d).slice(0,10))}</td><td>${a}${fl?' <span class="cp low">⚠ doublon ?</span>':''}</td><td>${b}</td><td class="r">${fmt(c)}</td><td><div class="ibs" style="margin-left:0"><button class="ib ed" title="Modifier" onclick="netEdit('${k}','${id}')">✏️</button><button class="ib dl${armed==id?' armed':''}" title="Supprimer" onclick="netDel('${k}','${id}')">${armed==id?'Confirmer ?':'✕'}</button></div></td></tr>`;
+ const det=[...C.map(x=>row(x.date,'Charge · '+esc(x.cat||''),esc(x.label||'')+' · '+dn(x.doc),x.amount,'c',x.id,dup(x,true))),...Wg.map(w=>row(w.date,'Main-d’œuvre (pointage)',en(w.emp)+' · '+dn(w.doc),w.amount,'w',w.id,dup(w,false))),...Wc.map(w=>row(w.date,'Commission',en(w.emp)+' · '+dn(w.doc),w.amount,'w',w.id,false))];
  return `<section class="card"><h2>Bénéfice net — ${lab}</h2><div class="tot"><span>Bénéfice des factures (${F.length})</span><span>${fmt(pr)}</span></div><div class="tot"><span>− Main-d’œuvre</span><span>${fmt(wag)}</span></div><div class="tot"><span>− Commissions employés</span><span>${fmt(com)}</span></div><div class="tot"><span>− Charges de chantier</span><span>${fmt(cha)}</span></div><div class="tot big"><span>Bénéfice net</span><span>${fmt(pr-wag-com-cha)}</span></div><p class="mut">Calculé pour la période choisie en haut de la page (jour, mois ou tout). Les charges d’un devis ne comptent qu’après sa conversion en facture.</p>
- <details><summary>Voir le détail des charges et pointages comptés (${det.length})</summary><div class="tw"><table><thead><tr><th>Date</th><th>Type</th><th>Détail</th><th class="r">Montant</th></tr></thead><tbody>${det.join('')||'<tr><td colspan="4" class="mut">Aucune ligne.</td></tr>'}</tbody></table></div></details></section>`}
+ <details${netOpen||det.some(r=>r.includes('doublon'))?' open':''} ontoggle="netOpen=this.open"><summary>Voir le détail des charges et pointages comptés (${det.length})</summary><p class="mut">Modifiez ✏️ ou supprimez ✕ une ligne : le bénéfice net est recalculé.</p><div class="tw"><table><thead><tr><th>Date</th><th>Type</th><th>Détail</th><th class="r">Montant</th><th></th></tr></thead><tbody>${det.join('')||'<tr><td colspan="5" class="mut">Aucune ligne.</td></tr>'}</tbody></table></div></details></section>`}
 
 function crSheet(x){
  const L=db.led.map((e,i)=>({e,i})).filter(o=>o.e.k=='f'&&o.e.ref==x.id).sort((a,b)=>String(a.e.date).slice(0,10).localeCompare(String(b.e.date).slice(0,10))||a.i-b.i).map(o=>o.e);
@@ -1730,7 +1738,7 @@ function vRep(){
  const P=(k,t)=>`<button class="${period==k?'on':''}" onclick="period='${k}';render()">${t}</button>`;
  return `<div class="seg" style="margin-bottom:.7rem">${P('day','Aujourd’hui')}${P('month','Ce mois')}${P('all','Tout')}</div>
  <div class="grid">
- <div class="kpi main">Bénéfice net après commissions<b class="${pf<0?'bad':'ok'}">${fmt(pf)}</b><span class="mut">Marge ${ca?(pf/ca*100).toFixed(1):0}% des ventes</span></div>
+ <div class="kpi main">Bénéfice après commissions (avant charges et main-d’œuvre)<b class="${pf<0?'bad':'ok'}">${fmt(pf)}</b><span class="mut">Marge ${ca?(pf/ca*100).toFixed(1):0}% des ventes</span></div>
  <div class="kpi">Ventes<b>${fmt(ca)}</b></div><div class="kpi">Nombre de factures<b>${ds.length}</b></div>
  <div class="kpi">Coût des articles<b>${fmt(cost)}</b></div><div class="kpi">Commissions<b class="warn">${fmt(cm)}</b></div>
  <div class="kpi main">Impayés (toutes périodes)<b>${fmt(unpaid)}</b></div></div>
