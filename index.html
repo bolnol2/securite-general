@@ -1482,8 +1482,16 @@ function cwAdd(doc){if(pushW({emp:$('w_e').value,mode:$('w_m').value,qty:$('w_q'
 function ckAdd(doc){if(pushC($('k_e').value,$('k_j').value,doc))render()}
 function cxAdd(doc){const a=n($('x_a').value);if(!(a>0))return toast('Saisissez le montant');db.charges.push({id:uid(),doc,date:todayS(),cat:$('x_c').value,label:$('x_l').value.trim(),amount:a});save();render()}
 function delX(id){if(armed!=id){armed=id;return toast('Touchez ✕ une 2e fois pour supprimer')}armed=null;db.charges=db.charges.filter(x=>x.id!=id);save();render()}
-function netCard(){const pr=db.docs.filter(d=>d.type=='facture').reduce((t,d)=>t+calc(d).profit,0),S=a=>a.reduce((t,w)=>t+n(w.amount),0),wag=S(db.work.filter(w=>w.kind!='comm')),com=S(db.work.filter(w=>w.kind=='comm')),cha=S(db.charges.filter(x=>{const q=db.docs.find(d=>d.id==x.doc);return !(q&&q.type=='devis')}));
- return `<section class="card"><h2>Bénéfice net global</h2><div class="tot"><span>Bénéfice des factures</span><span>${fmt(pr)}</span></div><div class="tot"><span>− Main-d’œuvre</span><span>${fmt(wag)}</span></div><div class="tot"><span>− Commissions employés</span><span>${fmt(com)}</span></div><div class="tot"><span>− Charges de chantier</span><span>${fmt(cha)}</span></div><div class="tot big"><span>Bénéfice net</span><span>${fmt(pr-wag-com-cha)}</span></div><p class="mut">Inclut tous les pointages, même ceux qui ne sont pas liés à une facture.</p></section>`}
+function inD(s){return inP({date:String(s||'').slice(0,10)+'T12:00:00'})}
+function netCard(){
+ const S=a=>a.reduce((t,w)=>t+n(w.amount),0),isDv=x=>{const q=db.docs.find(d=>d.id==x.doc);return !!(q&&q.type=='devis')};
+ const F=db.docs.filter(d=>d.type=='facture'&&inP(d)),W=db.work.filter(w=>inD(w.date)),C=db.charges.filter(x=>inD(x.date)&&!isDv(x));
+ const pr=F.reduce((t,d)=>t+calc(d).profit,0),Wg=W.filter(w=>w.kind!='comm'),Wc=W.filter(w=>w.kind=='comm'),wag=S(Wg),com=S(Wc),cha=S(C);
+ const lab=period=='day'?'aujourd’hui':period=='month'?'ce mois':'toutes les périodes',dn=id=>{const d=db.docs.find(x=>x.id==id);return d?esc(d.no):'—'},en=id=>{const e=db.emps.find(x=>x.id==id);return e?esc(e.name):'—'};
+ const row=(d,a,b,c)=>`<tr><td>${esc(String(d).slice(0,10))}</td><td>${a}</td><td>${b}</td><td class="r">${fmt(c)}</td></tr>`;
+ const det=[...C.map(x=>row(x.date,'Charge · '+esc(x.cat||''),esc(x.label||'')+' · '+dn(x.doc),x.amount)),...Wg.map(w=>row(w.date,'Main-d’œuvre',en(w.emp)+' · '+dn(w.doc),w.amount)),...Wc.map(w=>row(w.date,'Commission',en(w.emp)+' · '+dn(w.doc),w.amount))];
+ return `<section class="card"><h2>Bénéfice net — ${lab}</h2><div class="tot"><span>Bénéfice des factures (${F.length})</span><span>${fmt(pr)}</span></div><div class="tot"><span>− Main-d’œuvre</span><span>${fmt(wag)}</span></div><div class="tot"><span>− Commissions employés</span><span>${fmt(com)}</span></div><div class="tot"><span>− Charges de chantier</span><span>${fmt(cha)}</span></div><div class="tot big"><span>Bénéfice net</span><span>${fmt(pr-wag-com-cha)}</span></div><p class="mut">Calculé pour la période choisie en haut de la page (jour, mois ou tout). Les charges d’un devis ne comptent qu’après sa conversion en facture.</p>
+ <details><summary>Voir le détail des charges et pointages comptés (${det.length})</summary><div class="tw"><table><thead><tr><th>Date</th><th>Type</th><th>Détail</th><th class="r">Montant</th></tr></thead><tbody>${det.join('')||'<tr><td colspan="4" class="mut">Aucune ligne.</td></tr>'}</tbody></table></div></details></section>`}
 
 function crSheet(x){
  const L=db.led.map((e,i)=>({e,i})).filter(o=>o.e.k=='f'&&o.e.ref==x.id).sort((a,b)=>String(a.e.date).slice(0,10).localeCompare(String(b.e.date).slice(0,10))||a.i-b.i).map(o=>o.e);
