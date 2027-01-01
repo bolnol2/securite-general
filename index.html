@@ -406,6 +406,11 @@ body[data-tab=home] main{padding:0!important;max-width:none!important}
 .perx{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem;margin-bottom:.7rem}
 .perx label{flex:1 1 150px}
 </style>
+<style id="SG-PK">
+.pks-r{display:flex;gap:6px;margin:.4rem}
+.pks-r input{flex:1 1 auto;min-width:0;margin:0!important;width:auto!important}
+.pks-r select{flex:0 1 44%;min-width:0}
+</style>
 </head>
 <body>
 <header id="bar"></header><div id="dr"></div><div id="pk"></div><button id="fab" onclick="fabGo()">+</button>
@@ -1605,10 +1610,11 @@ function mnDo(f){mnOpen=0;const m=document.querySelector('.mn');if(m)m.remove();
 ['addC','addP','addF','addE'].forEach(fn=>{const o=window[fn],cnt=()=>db.clients.length+db.products.length+db.suppliers.length+db.emps.length;window[fn]=function(){const c0=cnt();o();if(cnt()!==c0){addOpen=0;render()}}});
 function pkRows(){const k=pk.q.trim().toLowerCase(),C=pk.kind=='client';
  if(C)return `<div class="pr" onclick="pkSel('')"><b>Client comptoir</b><small>sans commission</small></div>`+db.clients.filter(c=>!k||c.name.toLowerCase().includes(k)||String(c.phone||'').includes(k)).map(c=>`<div class="pr" onclick="pkSel('${c.id}')"><b>${esc(c.name)}</b>${c.phone?`<small>${esc(c.phone)}</small>`:''}</div>`).join('');
- return db.products.filter(p=>!k||p.name.toLowerCase().includes(k)||String(p.ref||'').toLowerCase().includes(k)||String(p.barcode||'')==k).map(p=>`<div class="pr" onclick="pkSel('${p.id}')"><b>${esc(p.name)}</b><small>${p.ref?esc(p.ref)+' | ':''}Stock : ${p.qty}<b style="float:right">${fmt(p.sell)}</b></small></div>`).join('')||'<p class="mut" style="padding:1rem">Aucun article.</p>'}
+ const T=k.split(/\s+/).filter(Boolean);
+ return db.products.filter(p=>(!pk.c||p.cat==pk.c)&&(!T.length||String(p.barcode||'')==k||(()=>{const h=[p.name,p.ref,p.barcode,p.cat,p.sup].join(' ').toLowerCase();return T.every(t=>h.includes(t))})())).sort((a,b)=>String(a.name).localeCompare(String(b.name),'fr')).map(p=>`<div class="pr" onclick="pkSel('${p.id}')"><b>${esc(p.name)}</b><small>${p.ref?esc(p.ref)+' | ':''}Stock : ${p.qty}<b style="float:right">${fmt(p.sell)}</b></small></div>`).join('')||'<p class="mut" style="padding:1rem">Aucun article.</p>'}
 function pkHtml(){if(!pk)return '';const C=pk.kind=='client',col=C?'#4d7a00':'#6a4388';
- return `<div class="pbk" onclick="pk=null;render()"></div><div class="pm"><div class="ph" style="background:${col}"><button onclick="pk=null;render()">←</button><b>${C?'Sélectionner un client':'Sélectionner un article'}</b></div>${pk.add?`<div style="padding:.4rem"><input id="pn" placeholder="Nom du client"><div class="row" style="margin-top:.4rem"><input id="pt" placeholder="Téléphone" type="tel"><button class="btn" onclick="pkAddC()">Ajouter</button></div></div>`:''}<input id="pks" placeholder="Rechercher" value="${esc(pk.q)}" oninput="pk.q=this.value;$('pkl').innerHTML=pkRows()"><div id="pkl">${pkRows()}</div><button class="fab2" style="background:${col}" onclick="${C?'pk.add=!pk.add;render()':'pk=null;newOpen=1;render()'}">+</button></div>`}
-function pkOpen(kind){pk={kind,q:'',add:0};render();setTimeout(()=>{const e=$('pks');if(e)e.focus()},60)}
+ return `<div class="pbk" onclick="pk=null;render()"></div><div class="pm"><div class="ph" style="background:${col}"><button onclick="pk=null;render()">←</button><b>${C?'Sélectionner un client':'Sélectionner un article'}</b></div>${pk.add?`<div style="padding:.4rem"><input id="pn" placeholder="Nom du client"><div class="row" style="margin-top:.4rem"><input id="pt" placeholder="Téléphone" type="tel"><button class="btn" onclick="pkAddC()">Ajouter</button></div></div>`:''}${C?`<input id="pks" placeholder="Rechercher" value="${esc(pk.q)}" oninput="pk.q=this.value;$('pkl').innerHTML=pkRows()">`:`<div class="pks-r"><input id="pks" placeholder="Rechercher (nom, référence, catégorie…)" value="${esc(pk.q)}" oninput="pk.q=this.value;$('pkl').innerHTML=pkRows()"><select id="pkc" onchange="pk.c=this.value;$('pkl').innerHTML=pkRows()"><option value="">Toutes les catégories</option>${[...new Set(db.products.map(p=>p.cat).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'fr')).map(c=>`<option value="${esc(c)}" ${c==pk.c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>`}<div id="pkl">${pkRows()}</div><button class="fab2" style="background:${col}" onclick="${C?'pk.add=!pk.add;render()':'pk=null;newOpen=1;render()'}">+</button></div>`}
+function pkOpen(kind){pk={kind,q:'',c:'',add:0};render();setTimeout(()=>{const e=$('pks');if(e)e.focus()},60)}
 function pkSel(id){if(pk.kind=='client')draft.client=id;else{const p=pr(id),ex=draft.lines.find(l=>l.pid==p.id);if(ex)ex.qty=n(ex.qty)+1;else draft.lines.push({pid:p.id,name:p.name,ref:p.ref||'',qty:1,price:p.sell,buy:p.buy});draft.force=0}pk=null;render()}
 function pkAddC(){const nm=$('pn').value.trim();if(!nm)return toast('Saisissez le nom du client');const c={id:uid(),name:nm,phone:$('pt').value.trim(),comm:0,pts:0};db.clients.push(c);save();draft.client=c.id;pk=null;render()}
 
