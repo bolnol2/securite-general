@@ -401,6 +401,11 @@ body[data-tab=home] main{padding:0!important;max-width:none!important}
 .cdet{padding:4px 4px 12px;border-bottom:1px solid var(--line);animation:sbd .14s ease-out}
 .cdet[hidden]{display:none}
 </style>
+<style id="SG-PER">
+.seg button.cal{flex:0 0 56px;font-size:18px}
+.perx{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem;margin-bottom:.7rem}
+.perx label{flex:1 1 150px}
+</style>
 </head>
 <body>
 <header id="bar"></header><div id="dr"></div><div id="pk"></div><button id="fab" onclick="fabGo()">+</button>
@@ -1511,7 +1516,7 @@ function netCard(){
  const S=a=>a.reduce((t,w)=>t+n(w.amount),0),isDv=x=>{const q=db.docs.find(d=>d.id==x.doc);return !!(q&&q.type=='devis')};
  const F=db.docs.filter(d=>d.type=='facture'&&inP(d)),W=db.work.filter(w=>inD(w.date)),C=db.charges.filter(x=>inD(x.date)&&!isDv(x));
  const pr=F.reduce((t,d)=>t+calc(d).profit,0),Wg=W.filter(w=>w.kind!='comm'),Wc=W.filter(w=>w.kind=='comm'),wag=S(Wg),com=S(Wc),cha=S(C);
- const lab=period=='day'?'aujourd’hui':period=='month'?'ce mois':'toutes les périodes',dn=id=>{const d=db.docs.find(x=>x.id==id);return d?esc(d.no):'—'},en=id=>{const e=db.emps.find(x=>x.id==id);return e?esc(e.name):'<i>employé introuvable</i>'};
+ const lab=perLab(),dn=id=>{const d=db.docs.find(x=>x.id==id);return d?esc(d.no):'—'},en=id=>{const e=db.emps.find(x=>x.id==id);return e?esc(e.name):'<i>employé introuvable</i>'};
  const dk=new Set(Wg.map(w=>String(w.date).slice(0,10)+'|'+n(w.amount))),dup=(x,isC)=>isC?(x.cat=='Main-d’œuvre'&&dk.has(String(x.date).slice(0,10)+'|'+n(x.amount))):C.some(c=>c.cat=='Main-d’œuvre'&&String(c.date).slice(0,10)==String(x.date).slice(0,10)&&n(c.amount)==n(x.amount));
  const row=(d,a,b,c,k,id,fl)=>`<tr><td>${esc(String(d).slice(0,10))}</td><td>${a}${fl?' <span class="cp low">⚠ doublon ?</span>':''}</td><td>${b}</td><td class="r">${fmt(c)}</td><td><div class="ibs" style="margin-left:0"><button class="ib ed" title="Modifier" onclick="netEdit('${k}','${id}')">✏️</button><button class="ib dl${armed==id?' armed':''}" title="Supprimer" onclick="netDel('${k}','${id}')">${armed==id?'Confirmer ?':'✕'}</button></div></td></tr>`;
  const det=[...C.map(x=>row(x.date,'Charge · '+esc(x.cat||''),esc(x.label||'')+' · '+dn(x.doc),x.amount,'c',x.id,dup(x,true))),...Wg.map(w=>row(w.date,'Main-d’œuvre (pointage)',en(w.emp)+' · '+dn(w.doc),w.amount,'w',w.id,dup(w,false))),...Wc.map(w=>row(w.date,'Commission',en(w.emp)+' · '+dn(w.doc),w.amount,'w',w.id,false))];
@@ -1581,7 +1586,7 @@ function vSales(){
  <div class="row"><span class="${d.type=='devis'?'mut':rest>0.005?'warn':'ok'}">${d.type=='devis'?(d.conv?'Converti en '+d.conv:'Devis'):rest>0.005?'Reste '+fmt(rest):'Payée'}</span><button class="btn alt sm" onclick="view='${d.id}';render()">Ouvrir</button></div></div>`}).join('')||'<p class="mut">Aucune opération.</p>'}</section>`
 }
 let pvDoc=null,newOpen=0,mnOpen=0,drOpen=0,addOpen=0,pk=null;
-const NAV=[['home','Accueil','#0a3f9e','🏠'],['rdv','Rendez-vous','#0a3f9e','📅'],['devis','Devis','#0a3f9e','📄'],['facture','Factures','#0a3f9e','🧾'],['cli','Clients','#0a3f9e','👥'],['stock','Articles','#0a3f9e','📦'],['stk','Stock','#0a3f9e','📊'],['caisse','Caisse','#0a3f9e','🛒'],['four','Fournisseurs','#0a3f9e','🚚'],['cred','Crédit','#0a3f9e','💳'],['dep','Dépenses','#0a3f9e','💸'],['rep','Rapports','#0a3f9e','📈'],['emp','Employés','#0a3f9e','👤'],['ent','Entreprise','#0a3f9e','🏢']];
+const NAV=[['home','Accueil','#0a3f9e','🏠'],['rdv','Rendez-vous','#0a3f9e','📅'],['adm','Administration','#0a3f9e','🔐'],['devis','Devis','#0a3f9e','📄'],['facture','Factures','#0a3f9e','🧾'],['cli','Clients','#0a3f9e','👥'],['stock','Articles','#0a3f9e','📦'],['stk','Stock','#0a3f9e','📊'],['caisse','Caisse','#0a3f9e','🛒'],['four','Fournisseurs','#0a3f9e','🚚'],['cred','Crédit','#0a3f9e','💳'],['dep','Dépenses','#0a3f9e','💸'],['rep','Rapports','#0a3f9e','📈'],['emp','Employés','#0a3f9e','👤'],['ent','Entreprise','#0a3f9e','🏢']];
 const isDoc=()=>tab=='devis'||tab=='facture';
 function barHtml(){const x=NAV.find(a=>a[0]==tab)||NAV[0],nw=isDoc()&&sub[tab]=='new',bk=nw||addOpen||(tab=='cred'&&cr=='f'&&crSel);
  return `<button class="${bk?'bk':'mnu'}" onclick="${bk?'backBtn()':'drOpen=1;render()'}">${bk?'←':'☰'}</button><b>${nw?(tab=='devis'?'Nouveau devis':'Nouvelle facture'):x[1]}</b>${nw?`<button class="tx" onclick="pvOpen()">APERÇU</button><button class="tx" onclick="saveDoc()">SAUVEGARDER</button>`:''}`}
@@ -1754,7 +1759,16 @@ function delD(id){
 }
 
 /* ---------- Rapports ---------- */
+let perFrom='',perTo='';
+const ldate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function perLab(){
+ if(period=='day')return 'aujourd’hui';if(period=='month')return 'ce mois';if(period=='all')return 'toutes les périodes';
+ const f=perFrom||ldate(new Date()),t=perTo||f,fd=x=>x.split('-').reverse().join('/');return f==t?'le '+fd(f):'du '+fd(f)+' au '+fd(t)}
+function perCustom(){if(!perFrom){perFrom=perTo=ldate(new Date())}period='custom';render()}
+function perSet(){perFrom=$('per_f').value||perFrom;perTo=$('per_t').value||perFrom;if(perTo<perFrom)perTo=perFrom;render()}
+function perQ(k){const t=new Date(),a=new Date();if(k=='y'){a.setDate(a.getDate()-1);perFrom=perTo=ldate(a)}else if(k=='t'){perFrom=perTo=ldate(t)}else{a.setDate(a.getDate()-(k-1));perFrom=ldate(a);perTo=ldate(t)}period='custom';render()}
 function inP(d){
+ if(period=='custom'){const t=new Date(d.date),ds=ldate(t),f=perFrom||ldate(new Date());return ds>=f&&ds<=(perTo||f)}
  if(period=='all')return true;
  const t=new Date(d.date),w=new Date();
  return period=='day'?t.toDateString()==w.toDateString():(t.getMonth()==w.getMonth()&&t.getFullYear()==w.getFullYear())
@@ -1769,7 +1783,8 @@ function vRep(){
  const cms=Object.entries(tc).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
  const unpaid=db.docs.filter(d=>d.type=='facture').reduce((a,d)=>a+Math.max(calc(d).total-n(d.paid),0),0);
  const P=(k,t)=>`<button class="${period==k?'on':''}" onclick="period='${k}';render()">${t}</button>`;
- return `<div class="seg" style="margin-bottom:.7rem">${P('day','Aujourd’hui')}${P('month','Ce mois')}${P('all','Tout')}</div>
+ return `<div class="seg" style="margin-bottom:.7rem">${P('day','Aujourd’hui')}${P('month','Ce mois')}${P('all','Tout')}<button class="cal${period=='custom'?' on':''}" title="Choisir un ou plusieurs jours" onclick="perCustom()">📅</button></div>
+ ${period=='custom'?`<div class="perx"><label>Du<input id="per_f" type="date" value="${perFrom}" onchange="perSet()"></label><label>Au<input id="per_t" type="date" value="${perTo||perFrom}" onchange="perSet()"></label><div class="row" style="flex:1 1 100%"><button class="btn alt" onclick="perQ('t')">Aujourd’hui</button><button class="btn alt" onclick="perQ('y')">Hier</button><button class="btn alt" onclick="perQ(2)">2 jours</button><button class="btn alt" onclick="perQ(7)">7 jours</button><button class="btn alt" onclick="perQ(30)">30 jours</button></div><span class="mut" style="flex:1 1 100%">Période : <b>${perLab()}</b>. Pour un seul jour, mettez la même date dans « Du » et « Au ».</span></div>`:''}
  <div class="grid">
  <div class="kpi main">Bénéfice après commissions (avant charges et main-d’œuvre)<b class="${pf<0?'bad':'ok'}">${fmt(pf)}</b><span class="mut">Marge ${ca?(pf/ca*100).toFixed(1):0}% des ventes</span></div>
  <div class="kpi">Ventes<b>${fmt(ca)}</b></div><div class="kpi">Nombre de factures<b>${ds.length}</b></div>
@@ -1789,7 +1804,7 @@ function render(){
  $('ttl').innerHTML='<img src="'+LOGO+'" alt="" style="height:34px;vertical-align:middle;background:#fff;border-radius:6px;margin-left:.5rem">'+esc(db.set.shop)+' | Comptabilité et Caisse';
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
  $('app').className=tab=='caisse'?'wide':'';
- $('app').innerHTML=({caisse:vCaisse,facture:vForm,devis:vForm,stock:vStock,cli:vCli,four:vFour,cred:vCred,rep:()=>vRep()+netCard(),emp:vEmp,ent:vEnt,home:vHome,stk:vStk,dep:vDep,rdv:vRdv})[tab]();
+ $('app').innerHTML=({caisse:vCaisse,facture:vForm,devis:vForm,stock:vStock,cli:vCli,four:vFour,cred:vCred,rep:()=>vRep()+netCard(),emp:vEmp,ent:vEnt,home:vHome,stk:vStk,dep:vDep,rdv:vRdv,adm:vAdm})[tab]();
  document.body.dataset.tab=tab;renderOv();shell();chrome();fitSheet();keepDrafts()
 }
 $('cv').src=COVER;
@@ -1798,7 +1813,7 @@ const SK=['products','clients','docs','held','suppliers','led','set','seq','emps
 let ME=null,rdb=null,ready=false,st=null,USR=null,OWN=null,EMAIL='',DENY=false,idleT=null;const Rm={},Rc={},last={};
 try{const m=JSON.parse(sessionStorage.getItem('sg-me'));if(m)ME=m}catch(e){}
 const ROLES={gerant:null,caissier:['caisse','cli'],commercial:['devis','facture','cli']};
-const PMAP={rdv:'clients',stk:'articles',dep:'entreprise',stock:'articles',cli:'clients',four:'fournisseurs',cred:'credit',rep:'rapports',emp:'employes',ent:'entreprise'};
+const PMAP={adm:'entreprise',rdv:'clients',stk:'articles',dep:'entreprise',stock:'articles',cli:'clients',four:'fournisseurs',cred:'credit',rep:'rapports',emp:'employes',ent:'entreprise'};
 const can=t=>{if(!ME)return false;if(t=='home')return true;if(ME.owner)return true;const k=PMAP[t]||t;const a=Array.isArray(ME.permissions)?ME.permissions:ROLES[ME.role];return !a||a.includes(k)};
 function PTS(){const v=db.set.pts;return v==null||v===''?1:n(v)}
 function PTV(){const v=db.set.ptv;return v==null||v===''?0.1:n(v)}
@@ -1907,7 +1922,7 @@ function sgShowLogin(done,locked){
  document.getElementById('sgl_b').onclick=go;
  d.addEventListener('keydown',e=>{if(e.key=='Enter')go()});
  setTimeout(()=>{const x=document.getElementById(em?'sgl_p':'sgl_e');if(x)x.focus()},50)}
-function sgGate(){sesLoad();return new Promise(res=>sgShowLogin(res))}
+async function sgGate(){sesLoad();await sgHashFlow();return new Promise(res=>sgShowLogin(res))}
 function sgLock(){sgShowLogin(()=>sgKick(),true)}
 let LAST=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{LAST=Date.now()},{passive:true}));
@@ -2096,7 +2111,7 @@ const SBM=[
  {k:'stk',l:'Stock',i:'layers',t:'stk'},
  {k:'dep',l:'Dépenses',i:'wallet',t:'dep'},
  {k:'rep',l:'Rapports',i:'chart',t:'rep'},
- {k:'par',l:'Paramètres',i:'gear',t:'ent',s:[['Entreprise','ent'],['Employés','emp'],['Synchroniser maintenant','@sync'],['Exporter une sauvegarde','@bkexp'],['Restaurer une sauvegarde','@bkimp'],['Se déconnecter','@bye']]}
+ {k:'par',l:'Paramètres',i:'gear',t:'ent',s:[['Entreprise','ent'],['Employés','emp'],['Synchroniser maintenant','@sync'],['Exporter une sauvegarde','@bkexp'],['Restaurer une sauvegarde','@bkimp'],['Se déconnecter','@bye'],['Administration','adm']]}
 ];
 let sbOpen={};
 function subsOf(m){return(m.s||[]).filter(s=>s[1][0]=='@'?(s[1]!='@admin'||(ME&&ME.owner)):can(s[1]))}
@@ -2378,6 +2393,86 @@ function camDraft(c){const p=findCode(c);if(!p){toast('Aucun article avec ce cod
 function camCash(c){const p=findCode(c);if(!p){toast('Aucun article avec ce code : '+c);return 'Code inconnu : '+c}q='';cAdd(p.id);return '✓ '+p.name}
 
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ===== Administration : e-mail de connexion et mot de passe (confirmation par e-mail) ===== */
+const APP_URL=()=>location.origin+location.pathname;
+function admMsg(id,t,err){const e=document.getElementById('ad_'+id);if(e){e.className='pvl'+(err?' bad':'');e.style.display=t?'block':'none';e.textContent=t||''}}
+function admErr(m){m=String(m||'');
+ if(/rate limit|too many|over_email_send_rate_limit/i.test(m))return 'Trop de messages envoyés. Patientez quelques minutes puis réessayez.';
+ if(/invalid login|invalid_grant|credentials/i.test(m))return 'Mot de passe actuel incorrect.';
+ if(/same|different from the old/i.test(m))return 'Le nouveau mot de passe doit être différent de l’ancien.';
+ if(/weak|at least|short/i.test(m))return 'Mot de passe trop faible : utilisez au moins 8 caractères.';
+ return m||'Erreur inconnue.'}
+async function admLoad(){
+ if(!SES||!navigator.onLine)return;
+ try{const r=await sbFetch('/auth/v1/user'),j=await r.json();
+  if(r.ok&&j.new_email){const e=document.getElementById('ad_pend');if(e){e.style.display='block';e.innerHTML='Changement en attente de confirmation vers : <b>'+esc(j.new_email)+'</b>. Ouvrez le message reçu et cliquez sur le lien.'}}}catch(e){}}
+async function admEmail(){
+ const e=$('ad_e').value.trim().toLowerCase(),pw=$('ad_pw').value;
+ if(!navigator.onLine)return admMsg('m1','Internet est nécessaire pour cette opération.',1);
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return admMsg('m1','Adresse e-mail invalide.',1);
+ if(e==String(SES.email).toLowerCase())return admMsg('m1','C’est déjà votre e-mail actuel.',1);
+ if(!pw)return admMsg('m1','Saisissez votre mot de passe actuel.',1);
+ admMsg('m1','Envoi en cours…');
+ try{
+  await sbAuth('password',{email:SES.email,password:pw});
+  const r=await sbFetch('/auth/v1/user?redirect_to='+encodeURIComponent(APP_URL()),{method:'PUT',body:JSON.stringify({email:e})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.msg||j.message||j.error_description||('Erreur '+r.status));
+  $('ad_pw').value='';
+  admMsg('m1','Message de confirmation envoyé. Ouvrez votre boîte e-mail et cliquez sur le lien : tant que vous ne confirmez pas, l’ancien e-mail reste valable. (Selon la configuration, le lien peut être envoyé à l’ancienne et à la nouvelle adresse : confirmez les deux.)');admLoad()
+ }catch(x){admMsg('m1',admErr(x.message),1)}}
+async function admPwMail(){
+ if(!navigator.onLine)return admMsg('m2','Internet est nécessaire pour cette opération.',1);
+ admMsg('m2','Envoi en cours…');
+ try{
+  const r=await fetch(SB_URL+'/auth/v1/recover?redirect_to='+encodeURIComponent(APP_URL()),{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:SES.email})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.msg||j.message||j.error_description||('Erreur '+r.status));
+  admMsg('m2','Message envoyé à '+SES.email+'. Cliquez sur le lien reçu : une page vous demandera alors le nouveau mot de passe. Sans ce lien, le mot de passe ne peut pas être changé.')
+ }catch(x){admMsg('m2',admErr(x.message),1)}}
+function vAdm(){
+ setTimeout(admLoad,0);
+ return `<section class="card"><h2>Administration</h2><p class="mut">Compte de connexion : <b>${esc((SES&&SES.email)||'')}</b></p><div id="ad_pend" class="pvl" style="display:none;margin-top:.5rem"></div></section>
+ <section class="card"><h2>Changer l’e-mail de connexion</h2>
+ <label>Nouvel e-mail<input id="ad_e" type="email" autocomplete="off"></label>
+ <label>Mot de passe actuel<input id="ad_pw" type="password" autocomplete="current-password"></label>
+ <button class="btn" style="margin-top:.5rem" onclick="admEmail()">Envoyer le message de confirmation</button>
+ <div id="ad_m1" class="pvl" style="display:none;margin-top:.5rem"></div>
+ <p class="mut">Le changement n’est appliqué qu’après avoir cliqué sur le lien reçu par e-mail.</p></section>
+ <section class="card"><h2>Changer le mot de passe</h2>
+ <p class="mut">Un lien de confirmation est envoyé à votre e-mail. En cliquant dessus, vous choisissez le nouveau mot de passe. Sans ce message, aucun changement n’est possible.</p>
+ <button class="btn" onclick="admPwMail()">Envoyer le lien de confirmation</button>
+ <div id="ad_m2" class="pvl" style="display:none;margin-top:.5rem"></div></section>`}
+/* retour depuis un lien reçu par e-mail (nouveau mot de passe, confirmation d’e-mail) */
+function sgHashFlow(){
+ const h=location.hash.replace(/^#/,'');if(!h||h.indexOf('=')<0)return Promise.resolve();
+ const q=new URLSearchParams(h),type=q.get('type'),at=q.get('access_token'),msg=q.get('message')||q.get('error_description');
+ if(!(type=='recovery'&&at)&&!msg)return Promise.resolve();
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ return new Promise(res=>{
+  const d=document.createElement('div');d.id='sgrec';
+  d.style.cssText='position:fixed;inset:0;z-index:101;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#083476,#0a58cf);font-family:Montserrat,Segoe UI,Arial,sans-serif';
+  const card=x=>`<div style="background:#fff;border-radius:18px;padding:26px 24px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center"><img src="${LOGO}" alt="" style="height:80px;mix-blend-mode:multiply">${x}</div>`;
+  document.body.appendChild(d);
+  if(type=='recovery'&&at){
+   d.innerHTML=card(`<h2 style="margin:6px 0 4px;color:#0a2d7a;font-size:20px">Nouveau mot de passe</h2><p style="margin:0 0 12px;color:#51607a;font-size:13px">Lien de confirmation accepté. Choisissez votre nouveau mot de passe.</p><input id="rc_a" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (8 caractères minimum)" style="width:100%;margin-bottom:8px"><input id="rc_b" type="password" autocomplete="new-password" placeholder="Confirmer le mot de passe" style="width:100%;margin-bottom:10px"><div id="rc_m" style="color:#c9363e;font-size:13px;min-height:18px;margin-bottom:6px"></div><button id="rc_ok" class="btn big" style="width:100%">Enregistrer</button>`);
+   const go=async()=>{
+    const a=document.getElementById('rc_a').value,b2=document.getElementById('rc_b').value,m=document.getElementById('rc_m');
+    if(a.length<8){m.textContent='Au moins 8 caractères.';return}if(a!==b2){m.textContent='Les deux mots de passe sont différents.';return}
+    document.getElementById('rc_ok').disabled=true;m.textContent='';
+    try{
+     const r=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,Authorization:'Bearer '+at,'Content-Type':'application/json'},body:JSON.stringify({password:a})});
+     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.message||j.error_description||('Erreur '+r.status));
+     SES=null;sesSave();localStorage.removeItem('sg-lh');
+     d.innerHTML=card('<h2 style="margin:8px 0;color:#16845b;font-size:20px">Mot de passe modifié ✓</h2><p style="color:#51607a;font-size:14px">Connectez-vous avec votre nouveau mot de passe.</p><button id="rc_go" class="btn big" style="width:100%">Continuer</button>');
+     document.getElementById('rc_go').onclick=()=>{d.remove();res()}
+    }catch(x){m.textContent=admErr(x.message);document.getElementById('rc_ok').disabled=false}};
+   document.getElementById('rc_ok').onclick=go;d.addEventListener('keydown',e=>{if(e.key=='Enter')go()})
+  }else{
+   d.innerHTML=card(`<h2 style="margin:8px 0;color:#0a2d7a;font-size:19px">Confirmation</h2><p style="color:#34496b;font-size:14px">${esc(msg)}</p><button id="rc_go" class="btn big" style="width:100%">Continuer</button>`);
+   document.getElementById('rc_go').onclick=()=>{d.remove();res()}}
+ })}
+
 async function startApp(){await sgGate();$('app').textContent='Chargement…';
  try{ME=await api('/api/me')}catch(e){return}
  COLL.forEach(c=>LS[c]={});OBJ.forEach(c=>LS[c]='');
